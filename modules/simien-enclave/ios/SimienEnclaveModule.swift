@@ -23,6 +23,13 @@ public class SimienEnclaveModule: Module {
 
     Function("isAvailable") { SecureEnclave.isAvailable }
 
+    // Unsealing seals the share with CryptoKit's ML-KEM, from iOS 26. The app
+    // refuses to pair below that, so no phone holds a share it can't hand over.
+    Function("canUnseal") { () -> Bool in
+      if #available(iOS 26.0, *) { return true }
+      return false
+    }
+
     AsyncFunction("createDevice") { (tag: String) -> [String: String] in
       guard SecureEnclave.isAvailable else { throw EnclaveError("this device has no Secure Enclave") }
       var error: Unmanaged<CFError>?
@@ -73,9 +80,14 @@ public class SimienEnclaveModule: Module {
     }
 
     // The share sealed to this device, opened with the Enclave's key and sealed
-    // again to `to`: it never reaches JavaScript.
+    // again to `to` and `toKem` (P-256 and ML-KEM-768): it never reaches
+    // JavaScript. ML-KEM is CryptoKit's from iOS 26; before that the app says
+    // so and seals nothing, never a P-256-only seal.
     AsyncFunction("reseal") {
-      (tag: String, sealed: [String: String], context: String, to: String, nextContext: String) -> [String: String] in
+      (tag: String, sealed: [String: String], context: String, to: String, toKem: String, nextContext: String) -> [String: String] in
+      guard #available(iOS 26.0, *) else {
+        throw EnclaveError("Unsealing needs iOS 26 or later: your share is sealed with ML-KEM (post-quantum), which iOS has from 26.")
+      }
       guard let handle = Handles.load(tag + ".agreement") else { throw EnclaveError("no device key") }
       guard let epk = sealed["epk"], let iv = sealed["iv"], let ct = sealed["ct"] else { throw EnclaveError("not a sealed share") }
       let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(
@@ -83,9 +95,9 @@ public class SimienEnclaveModule: Module {
       let out = try Seal.reseal(
         Sealed(epk: try unb64(epk), iv: try unb64(iv), ct: try unb64(ct)),
         to: key.publicKey.x963Representation, context: try unb64(context),
-        next: try unb64(to), nextContext: try unb64(nextContext)
+        next: try unb64(to), nextKem: try unb64(toKem), nextContext: try unb64(nextContext)
       ) { try key.sharedSecretFromKeyAgreement(with: $0) }
-      return ["epk": b64(out.epk), "iv": b64(out.iv), "ct": b64(out.ct)]
+      return ["epk": b64(out.epk), "kem": b64(out.kem), "iv": b64(out.iv), "ct": b64(out.ct)]
     }
 
     Function("endApproval") {

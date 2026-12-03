@@ -6,6 +6,7 @@ import { Card } from "../../src/components/Card";
 import { Screen } from "../../src/components/Screen";
 import { StatusPill } from "../../src/components/StatusPill";
 import { Type } from "../../src/components/Type";
+import { UnsealWarning } from "../../src/components/UnsealWarning";
 import { useTheme } from "../../src/contexts/ThemeContext";
 import { useToast } from "../../src/contexts/ToastContext";
 import { forgetMachine, loadMachines, saveMachine, type Machine } from "../../src/lib/machines";
@@ -70,6 +71,7 @@ export default function Machines() {
   const heading = { fontFamily: fonts.display, fontSize: 22, lineHeight: 32 };
   return (
     <Screen title="Machines" subtitle="Paired over this network only; nothing goes through the internet.">
+      <UnsealWarning paired={machines.length} />
       {machines.map((m) => (
         <Card key={m.machine}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>

@@ -19,8 +19,19 @@ machines are found with Bonjour (`_simien._tcp`) and spoken to directly.
   tries. Both sides prove they know the code. The phone pins only a machine
   key that the code vouched for.
 - **Unsealing.** A request is signed by the pinned machine key, valid for
-  minutes, answered once, and names the instance's throwaway key. The phone
-  seals your share to that key alone, and signs the answer.
+  minutes, answered once, and names the instance's throwaway keys, one P-256
+  and one ML-KEM-768. The phone seals your share to both together, and signs
+  the answer.
+- **Post-quantum.** The share's key comes from P-256 ECDH and an ML-KEM-768
+  (FIPS 203) encapsulation, through HKDF over both secrets and the whole
+  transcript. A recorded unseal stays sealed while either holds, so nobody can
+  record one now and open it once P-256 falls. That is protocol v2. A v1 peer
+  is refused, by name, on both sides; there is no fallback to P-256 alone.
+  Unsealing needs iOS 26, for CryptoKit's ML-KEM, so pairing is refused
+  below iOS 26: a phone that can't unseal never holds a share. A phone that
+  paired before that check is warned on Machines and Approvals. Pairing still seals the
+  share to the phone with P-256 alone; that is the next item. The design note
+  is harar's `docs/unseal-hybrid-seal.md`.
 - **Two shares.** The master key is made from two shares: the machine's,
   sealed in its chip, and yours, held by the phone. A stolen phone opens
   nothing, and neither does a stolen server.
@@ -28,8 +39,10 @@ machines are found with Bonjour (`_simien._tcp`) and spoken to directly.
   and nothing relies on it: every message is signed, and every share is
   sealed.
 
-The protocol is `src/protocol` (P-256, HKDF-SHA256, AES-256-GCM, using the
-audited @noble libraries). harar implements the same messages.
+The protocol is `src/protocol` (P-256, ML-KEM-768, HKDF-SHA256, AES-256-GCM,
+using the audited @noble libraries). harar will implement the same messages; its
+seal is already in harar (`server/src/unseal.rs`), checked against `tests/vectors/seal-v2.json`,
+which `bun scripts/seal-vectors.ts` regenerates.
 
 ## Try it
 
