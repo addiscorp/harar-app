@@ -22,9 +22,10 @@ do {
   let out = try Seal.reseal(
     Sealed(epk: bytes(s["epk"]!), iv: bytes(s["iv"]!), ct: bytes(s["ct"]!)),
     to: key.publicKey.x963Representation, context: bytes(c["context"] as! String),
-    next: bytes(c["to"] as! String), nextContext: bytes(c["nextContext"] as! String)
+    next: bytes(c["to"] as! String), nextKem: bytes(c["toKem"] as! String), nextContext: bytes(c["nextContext"] as! String)
   ) { try key.sharedSecretFromKeyAgreement(with: $0) }
-  print(String(data: try JSONSerialization.data(withJSONObject: ["epk": text(out.epk), "iv": text(out.iv), "ct": text(out.ct)]), encoding: .utf8)!)
+  let json: [String: String] = ["epk": text(out.epk), "kem": text(out.kem), "iv": text(out.iv), "ct": text(out.ct)]
+  print(String(data: try JSONSerialization.data(withJSONObject: json), encoding: .utf8)!)
 } catch {
   print("{\"error\":\"\(error)\"}")
 }

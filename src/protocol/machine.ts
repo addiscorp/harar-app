@@ -1,10 +1,12 @@
 // The machine's side of the unseal protocol (./messages.ts): it holds the
 // person's share until the first device has it, shows pairing codes, asks to be
-// unsealed with a throwaway key, and combines the answer with its own share.
+// unsealed with throwaway keys (P-256 and ML-KEM-768), and combines the answer
+// with its own share.
 // Here a software stand-in for harar and gondar (scripts/peer.ts, tests).
 import { combineShares, equal, isPublicKey, keyPair, mac, randomBytes, sign, utf8ToBytes, verify, type KeyPair } from "./crypto";
 import { fromB64, toB64, toHex } from "./encoding";
 import {
+  CLASSICAL_VERSION,
   VERSION,
   bytesOf,
   codeKey,
@@ -18,7 +20,7 @@ import {
   type UnsealRequest,
   type UnsealRequestBody,
 } from "./messages";
-import { open, seal } from "./seal";
+import { ClassicalSealRefused, hybridKeyPair, openHybrid, seal, type HybridKeys } from "./seal";
 
 /** A machine's side: the person's share, the code it showed, its key. */
 export interface MachineState {
@@ -73,6 +75,7 @@ export function acceptPairing(m: MachineState, r: PairRequest): PairResponse {
     m.pairing = null;
     throw new Error("too many attempts: pairing closed");
   }
+  if (r.body.v === CLASSICAL_VERSION) throw new Error("this device speaks protocol v1: update the Simien app to pair");
   const key = codeKey(p.code, p.nonce);
   if (
     r.body.v !== VERSION ||
@@ -102,12 +105,13 @@ export function acceptPairing(m: MachineState, r: PairRequest): PairResponse {
   return { body, sig: toB64(sign(m.key.secretKey, bytesOf(body))), proof: toB64(mac(key, bytesOf(body))) };
 }
 
-/** The running instance's side: its throwaway key stays in its memory. */
+/** The running instance's side: its throwaway keys, fresh for each request,
+ *  stay in its memory. */
 export function unsealRequest(
   m: MachineState,
   o: { service: string; version: string; binary: string; boot: string; config: string; started: Date; now: Date },
-): { request: UnsealRequest; throwaway: KeyPair } {
-  const throwaway = keyPair();
+): { request: UnsealRequest; throwaway: HybridKeys } {
+  const throwaway = hybridKeyPair();
   const body: UnsealRequestBody = {
     v: VERSION,
     type: "unseal-request",
@@ -119,22 +123,26 @@ export function unsealRequest(
     boot: o.boot,
     started: o.started.toISOString(),
     config: o.config,
-    throwaway: toB64(throwaway.publicKey),
+    throwaway: toB64(throwaway.ec.publicKey),
+    throwawayKem: toB64(throwaway.kem.publicKey),
     expires: new Date(o.now.getTime() + 5 * 60 * 1000).toISOString(),
   };
   return { request: { body, sig: toB64(sign(m.key.secretKey, bytesOf(body))) }, throwaway };
 }
 
 /** The instance checks the answer and makes its master key: from a paired
- *  device, for this request, and the right share. */
-export function acceptUnseal(m: MachineState, r: UnsealRequest, throwaway: KeyPair, a: UnsealAnswer): Uint8Array {
+ *  device, for this request, and the right share, sealed with ML-KEM-768 as
+ *  well as P-256. A v1 answer is refused by name, never opened. */
+export function acceptUnseal(m: MachineState, r: UnsealRequest, throwaway: HybridKeys, a: UnsealAnswer): Uint8Array {
   const b = a.body;
-  if (b.v !== VERSION || b.type !== "unseal-answer") throw new Error("not an unseal answer");
+  if (b.type !== "unseal-answer") throw new Error("not an unseal answer");
+  if (b.v === CLASSICAL_VERSION) throw new ClassicalSealRefused();
+  if (b.v !== VERSION) throw new Error(`not an unseal answer of protocol v${VERSION}`);
   const request = hashOf(r.body);
   if (b.request !== toHex(request)) throw new Error("not an answer to this request");
   if (!m.devices.some((d) => d.signing === b.device)) throw new Error("not a paired device");
   if (!verify(fromB64(b.device), bytesOf(b), fromB64(a.sig))) throw new Error("the device's signature is wrong");
-  const share = open(throwaway.secretKey, b.share, request);
+  const share = openHybrid(throwaway, b.share, request);
   const master = combineShares(m.machineShare, share);
   share.fill(0);
   if (!equal(checkOf(master), m.check)) {

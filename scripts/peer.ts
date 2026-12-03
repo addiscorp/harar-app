@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { fromB64, toB64, toHex } from "../src/protocol/encoding";
 import { acceptPairing, acceptUnseal, hello, newMachine, startPairing, unsealRequest, type MachineState } from "../src/protocol/machine";
 import { SERVICE_TYPE, type PairRequest, type UnsealAnswer } from "../src/protocol/messages";
+import { wipeHybridKeys } from "../src/protocol/seal";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -101,7 +102,7 @@ Bun.serve({
         if (unsealed) return json({ error: "already unsealed" }, 409);
         const master = acceptUnseal(m, pending.request, pending.throwaway, (await req.json()) as UnsealAnswer);
         unsealed = true;
-        pending.throwaway.secretKey.fill(0);
+        wipeHybridKeys(pending.throwaway);
         console.log(`unsealed: master key ${toHex(master).slice(0, 8)}… (check matched)`);
         master.fill(0);
         return json({ unsealed: true });

@@ -12,6 +12,7 @@ import {
   type MachineState,
 } from "../src/protocol/machine";
 import { answerUnseal, finishPairing, pairRequest, requestProblem } from "../src/protocol/messages";
+import { hybridKeyPair } from "../src/protocol/seal";
 import { softwareDevice } from "./device";
 
 const now = new Date("2026-10-27T14:00:00Z");
@@ -45,7 +46,7 @@ test("paired, then unsealed: the master key is made only from the machine's shar
   expect(device.signs).toBe(1);
   expect(acceptUnseal(m, request, throwaway, answer)).toEqual(expected);
   // The answer opens for that instance alone: another throwaway can't.
-  expect(() => acceptUnseal(m, request, keyPair(), answer)).toThrow();
+  expect(() => acceptUnseal(m, request, hybridKeyPair(), answer)).toThrow();
 });
 
 test("pairing: a wrong code is refused, the attempts are capped, and a code is used once", () => {
