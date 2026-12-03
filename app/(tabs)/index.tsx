@@ -6,6 +6,7 @@ import { Card } from "../../src/components/Card";
 import { Screen } from "../../src/components/Screen";
 import { StatusPill } from "../../src/components/StatusPill";
 import { Type } from "../../src/components/Type";
+import { UnsealWarning } from "../../src/components/UnsealWarning";
 import { useTheme } from "../../src/contexts/ThemeContext";
 import { useToast } from "../../src/contexts/ToastContext";
 import { answeredIds, loadMachines, markAnswered, type Machine } from "../../src/lib/machines";
@@ -86,6 +87,7 @@ export default function Approvals() {
   const detail = { color: colors.inkSoft, fontFamily: fonts.code, fontSize: 12 };
   return (
     <Screen title="Approvals" subtitle="Machines on this network that are waiting for you.">
+      <UnsealWarning paired={machines.length} />
       {refused.map((r) => (
         <Card key={r}>
           <StatusPill label="Refused" tone="warn" />

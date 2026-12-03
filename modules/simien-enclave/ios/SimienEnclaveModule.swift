@@ -23,6 +23,13 @@ public class SimienEnclaveModule: Module {
 
     Function("isAvailable") { SecureEnclave.isAvailable }
 
+    // Unsealing seals the share with CryptoKit's ML-KEM, from iOS 26. The app
+    // refuses to pair below that, so no phone holds a share it can't hand over.
+    Function("canUnseal") { () -> Bool in
+      if #available(iOS 26.0, *) { return true }
+      return false
+    }
+
     AsyncFunction("createDevice") { (tag: String) -> [String: String] in
       guard SecureEnclave.isAvailable else { throw EnclaveError("this device has no Secure Enclave") }
       var error: Unmanaged<CFError>?

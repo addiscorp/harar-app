@@ -54,6 +54,10 @@ export interface Device {
   signingKey: Uint8Array;
   /** Its key-agreement public key, for shares sealed to it. */
   agreementKey: Uint8Array;
+  /** Whether it can seal an unseal answer (v2, ML-KEM-768): on a phone,
+   *  iOS 26 or later. A device that can't must never pair: it would hold a
+   *  share it can never hand over. */
+  canUnseal: boolean;
   sign(message: Uint8Array): Promise<Uint8Array>;
   /** Opens a share sealed to this device for `context` (v1, its own key) and
    *  seals it to `to` for `newContext` (v2, P-256 and ML-KEM-768), without
@@ -120,6 +124,18 @@ export interface PairResponse extends Signed<PairedBody> {
   proof: string;
 }
 
+/** Why a device that can't seal v2 must not pair, and what a paired one is
+ *  told: the share it would hold could never reach the machine. */
+export const CANNOT_UNSEAL =
+  "This iPhone needs iOS 26 or later to unseal: your share is sealed with ML-KEM (post-quantum), which iOS has from 26. Update iOS first; a phone that can't unseal must not hold your share.";
+
+/** The warning for a device already paired that can't unseal, or null. */
+export function unsealWarning(device: { canUnseal: boolean }, paired: number): string | null {
+  return !device.canUnseal && paired > 0
+    ? `${CANNOT_UNSEAL} Until then, unseal from another paired device; if this is the only one, the machines it paired with can't be unsealed.`
+    : null;
+}
+
 /** What to tell the person about a peer on another protocol version. */
 export function versionProblem(v: unknown, peer: string): string | null {
   if (v === VERSION) return null;
@@ -129,6 +145,8 @@ export function versionProblem(v: unknown, peer: string): string | null {
 }
 
 export function pairRequest(hello: Hello, device: Device, code: string): PairRequest {
+  // Before anything reaches the machine: it hands the share over at pairing.
+  if (!device.canUnseal) throw new Error(CANNOT_UNSEAL);
   const old = versionProblem(hello.v, hello.name);
   if (old) throw new Error(old);
   if (!hello.pairing) throw new Error(`${hello.name} isn't pairing; show a code on it first`);

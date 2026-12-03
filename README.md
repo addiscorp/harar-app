@@ -27,7 +27,9 @@ machines are found with Bonjour (`_simien._tcp`) and spoken to directly.
   transcript. A recorded unseal stays sealed while either holds, so nobody can
   record one now and open it once P-256 falls. That is protocol v2. A v1 peer
   is refused, by name, on both sides; there is no fallback to P-256 alone.
-  Unsealing needs iOS 26, for CryptoKit's ML-KEM. Pairing still seals the
+  Unsealing needs iOS 26, for CryptoKit's ML-KEM, so pairing is refused
+  below iOS 26: a phone that can't unseal never holds a share. A phone that
+  paired before that check is warned on Machines and Approvals. Pairing still seals the
   share to the phone with P-256 alone; that is the next item. The design note
   is harar's `docs/unseal-hybrid-seal.md`.
 - **Two shares.** The master key is made from two shares: the machine's,

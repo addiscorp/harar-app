@@ -3,7 +3,7 @@ import type { Device } from "../src/protocol/messages";
 import { open, sealHybrid } from "../src/protocol/seal";
 
 /** A device whose keys are software: the Secure Enclave's stand-in in tests. */
-export function softwareDevice(name = "Sami's iPhone"): Device & { signs: number } {
+export function softwareDevice(name = "Sami's iPhone", canUnseal = true): Device & { signs: number } {
   const s = keyPair();
   const k = keyPair();
   const d = {
@@ -11,6 +11,7 @@ export function softwareDevice(name = "Sami's iPhone"): Device & { signs: number
     signingKey: s.publicKey,
     agreementKey: k.publicKey,
     signs: 0,
+    canUnseal,
     async sign(m: Uint8Array) {
       d.signs++;
       return sign(s.secretKey, m);

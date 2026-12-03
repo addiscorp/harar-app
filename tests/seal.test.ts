@@ -9,6 +9,7 @@ import { keyPair, randomBytes, sign } from "../src/protocol/crypto";
 import { fromB64, toB64, toHex } from "../src/protocol/encoding";
 import { acceptPairing, acceptUnseal, hello, newMachine, startPairing, unsealRequest } from "../src/protocol/machine";
 import {
+  CANNOT_UNSEAL,
   CLASSICAL_VERSION,
   answerUnseal,
   bytesOf,
@@ -16,6 +17,7 @@ import {
   hashOf,
   pairRequest,
   requestProblem,
+  unsealWarning,
   type UnsealAnswer,
 } from "../src/protocol/messages";
 import {
@@ -161,4 +163,29 @@ test("pairing across versions fails by name, on both sides", () => {
   // An old app meets a new machine: its pair request says v1.
   const r = pairRequest(hello(m), device, code);
   expect(() => acceptPairing(m, { ...r, body: { ...r.body, v: CLASSICAL_VERSION } })).toThrow("update the Simien app");
+});
+
+test("a nonce that isn't 12 bytes is refused, as Rust refuses it", () => {
+  const keys = hybridKeyPair();
+  const context = randomBytes(32);
+  const sealed = sealHybrid({ ec: keys.ec.publicKey, kem: keys.kem.publicKey }, randomBytes(32), context);
+  expect(() => openHybrid(keys, { ...sealed, iv: toB64(randomBytes(16)) }, context)).toThrow("the nonce is 16 bytes, not 12");
+});
+
+test("a phone that can't unseal (below iOS 26) never pairs, so it never holds a share it can't hand over", () => {
+  const m = newMachine("simien", ["harar"]);
+  const code = startPairing(m);
+  const old = softwareDevice("iPhone XS", false);
+  expect(() => pairRequest(hello(m), old, code)).toThrow(CANNOT_UNSEAL);
+  // Refused before anything reached the machine: its share and its code are untouched.
+  expect(m.personShare).not.toBeNull();
+  expect(m.pairing?.attempts).toBe(0);
+  expect(m.devices).toEqual([]);
+  // A phone that can unseal pairs with the same code.
+  const r = pairRequest(hello(m), softwareDevice(), code);
+  expect(finishPairing(r, acceptPairing(m, r), code).name).toBe("simien");
+  // One already paired below iOS 26 is warned; one that can unseal, or has paired nothing, isn't.
+  expect(unsealWarning({ canUnseal: false }, 1)).toContain(CANNOT_UNSEAL);
+  expect(unsealWarning({ canUnseal: true }, 1)).toBeNull();
+  expect(unsealWarning({ canUnseal: false }, 0)).toBeNull();
 });

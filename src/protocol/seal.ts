@@ -189,13 +189,15 @@ export function openHybrid(keys: HybridKeys, sealed: HybridSealed | Sealed, cont
   const kem = fromB64(sealed.kem);
   if (!isPublicKey(epk)) throw new Error("not a P-256 sender key");
   expectLength("the ML-KEM ciphertext", kem, KEM_CIPHERTEXT_BYTES);
+  const iv = fromB64(sealed.iv);
+  expectLength("the nonce", iv, 12);
   const ecSecret = agree(keys.ec.secretKey, epk);
   const kemSecret = ml_kem768.decapsulate(kem, keys.kem.secretKey);
   const key = hybridKey(ecSecret, kemSecret, { epk, to: keys.ec.publicKey, toKem: keys.kem.publicKey, kem }, context);
   ecSecret.fill(0);
   kemSecret.fill(0);
   try {
-    return gcm(key, fromB64(sealed.iv), context).decrypt(fromB64(sealed.ct));
+    return gcm(key, iv, context).decrypt(fromB64(sealed.ct));
   } finally {
     key.fill(0);
   }

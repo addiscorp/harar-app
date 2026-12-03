@@ -7,6 +7,8 @@ import type { Device, HybridSealed, Sealed } from "../protocol/messages";
 
 interface Native {
   isAvailable(): boolean;
+  /** iOS 26 or later: CryptoKit's ML-KEM, which unsealing needs. */
+  canUnseal(): boolean;
   createDevice(tag: string): Promise<{ signing: string; agreement: string }>;
   publicKeys(tag: string): Promise<{ signing: string; agreement: string } | null>;
   authenticate(reason: string): Promise<boolean>;
@@ -31,6 +33,10 @@ const native = requireOptionalNativeModule<Native>("SimienEnclave");
 
 export const enclaveAvailable = () => Boolean(native?.isAvailable());
 
+/** Whether this phone can unseal (iOS 26+). Without the native module there
+ *  is no Enclave either, and enclaveDevice says so. */
+export const canUnseal = () => Boolean(native?.canUnseal());
+
 const TAG = "device-v1";
 
 /** This phone's device: its keys, made on first use. */
@@ -39,6 +45,7 @@ export async function enclaveDevice(name: string): Promise<Device> {
   const keys = (await native.publicKeys(TAG)) ?? (await native.createDevice(TAG));
   return {
     name,
+    canUnseal: native.canUnseal(),
     signingKey: fromB64(keys.signing),
     agreementKey: fromB64(keys.agreement),
     sign: async (m) => fromB64(await native.sign(TAG, toB64(m))),
